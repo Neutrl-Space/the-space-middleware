@@ -1,17 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import handler from '../api/analytics/checkout.js';
+import { createProjectRouter } from '../lib/project-router.js';
+const handler = createProjectRouter();
 
 test('development checkout endpoint', async t => {
   const keys = ['VERCEL_ENV','HEAP_CHECKOUT_DEV_ENABLED','HEAP_CHECKOUT_DEV_SECRET'];
   const original = Object.fromEntries(keys.map(k => [k, process.env[k]]));
   const originalFetch = globalThis.fetch;
   const calls = [];
-  const valid = {userId:'3875858707881218',eventId:'test-event',analyticsAllowed:true};
+  const valid = {userId:'1234567890123456',eventId:'test-event',analyticsAllowed:true};
   async function request({method='POST', authorization='Bearer test-secret', body=valid}={}) {
     const result = {};
     const res = {setHeader(){},status(code){result.status=code;return this;},json(body){result.body=body;return this;}};
-    await handler({method,headers:{authorization},body},res);
+    await handler({method,headers:{authorization},query:{__projectAction:'heap-checkout'},body},res);
     return result;
   }
   try {
