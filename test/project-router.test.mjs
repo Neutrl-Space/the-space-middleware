@@ -48,6 +48,8 @@ test('Vercel routes preserve project URLs and keep upload, newsletter and Shopif
     ['/api/projects/approve', 'approve'], ['/api/projects/reject/', 'reject'],
     ['/api/projects/email-preview', 'email-preview'], ['/api/projects/status-changed', 'status-changed'],
   ]) assert.equal(resolve(path), `/api/projects/dispatch?__projectAction=${action}`);
+  assert.equal(resolve('/api/analytics/checkout'), '/api/projects/dispatch?__projectAction=heap-checkout');
+  assert.equal(resolve('/api/analytics/checkout/'), '/api/projects/dispatch?__projectAction=heap-checkout');
   for (const path of ['/api/projects/submit', '/api/newsletter/webhook', '/api/newsletter/process', '/api/auth/shopify', '/api/auth/shopify/callback']) {
     assert.equal(resolve(path), path);
   }
