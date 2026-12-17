@@ -2,6 +2,10 @@
   "version": 2,
   "routes": [
     {
+      "src": "/api/analytics/checkout/?",
+      "dest": "/api/projects/dispatch?__projectAction=heap-checkout"
+    },
+    {
       "src": "/api/newsletter/offer/?",
       "dest": "/api/newsletter/process?__newsletterAction=offer"
     },
