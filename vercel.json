@@ -2,6 +2,10 @@
   "version": 2,
   "routes": [
     {
+      "src": "/api/analytics/checkout-pixel/?",
+      "dest": "/api/projects/dispatch?__projectAction=heap-checkout-pixel"
+    },
+    {
       "src": "/api/analytics/checkout-reference/?",
       "dest": "/api/projects/dispatch?__projectAction=heap-checkout-auto"
     },
