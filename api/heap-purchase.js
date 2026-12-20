@@ -24,7 +24,7 @@ module.exports = async function handler(req, res) {
     let order;
     try { order = JSON.parse(raw.toString('utf8')); } catch (_) { return res.status(400).end(); }
     if (!order || typeof order !== 'object' || Array.isArray(order)) return res.status(400).end();
-    // Reception diagnostic only: never forward or persist order payloads.
+    // Preview test orders only; never persist raw order payloads.
     const eligible = order.financial_status === 'paid' && order.source_name === 'web' && order.test === true;
     if (!eligible) return res.status(200).json({ verified: true, eligibleTestOrder: false, diagnosticOnly: true });
     const token = order.checkout_token;
@@ -36,7 +36,25 @@ module.exports = async function handler(req, res) {
     const db = createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data,error} = await db.from('heap_purchase_dev_attributions').select('checkout_hash').eq('checkout_hash',checkoutHash).is('revoked_at',null).gt('expires_at',new Date().toISOString()).maybeSingle();
     if (error) return res.status(503).end();
-    return res.status(200).json({verified:true,eligibleTestOrder:true,diagnosticOnly:true,identityStatus:data?'active_match':'no_active_match'});
+    const diagnostic={verified:true,eligibleTestOrder:true,diagnosticOnly:true,identityStatus:data?'active_match':'no_active_match'};
+    if(!data) return res.status(200).json({...diagnostic,paidSignalStored:false});
+    const money=v=>typeof v==='string' && /^\d{1,14}(\.\d{1,4})?$/.test(v);
+    const id=typeof order.id==='number' && Number.isSafeInteger(order.id)?String(order.id):order.id;
+    const items=order.line_items;
+    if(typeof id!=='string'||!/^[1-9]\d{0,19}$/.test(id)||!money(order.total_price)||!money(order.total_discounts)||typeof order.currency!=='string'||!/^[A-Z]{3}$/.test(order.currency)||!Array.isArray(items)||!items.length||items.some(i=>!i||!Number.isSafeInteger(i.quantity)||i.quantity<1)) return res.status(200).json({...diagnostic,paidSignalStored:false,reason:'invalid_order_metrics'});
+    const count=items.reduce((n,i)=>n+i.quantity,0);
+    if(!Number.isSafeInteger(count)||count>2147483647) return res.status(200).json({...diagnostic,paidSignalStored:false,reason:'invalid_order_metrics'});
+    const orderHash=createHmac('sha256',process.env.HEAP_CHECKOUT_DEV_SECRET).update('purchase-order:ac5edf-a9.myshopify.com:'+id).digest('hex');
+    const preorder=items.some(i=>Array.isArray(i.properties)&&i.properties.some(p=>p?.name==='Pre-order'&&['Yes','Pre-order'].includes(p.value)));
+    const ledger=db.from('heap_purchase_dev_paid_signals');
+    const {error:insertError}=await ledger.insert({order_hash:orderHash,checkout_hash:checkoutHash,order_value:order.total_price,currency:order.currency,item_count:count,is_preorder:preorder,discount_amount:order.total_discounts});
+    if(insertError?.code==='23505'){
+      const {data:existing,error:lookupError}=await ledger.select('order_hash').eq('order_hash',orderHash).eq('checkout_hash',checkoutHash).maybeSingle();
+      if(lookupError) return res.status(503).end();
+      return res.status(existing?200:409).json({...diagnostic,paidSignalStored:!!existing,duplicate:!!existing});
+    }
+    if(insertError) return res.status(503).end();
+    return res.status(200).json({...diagnostic,paidSignalStored:true,duplicate:false});
   } catch (_) {
     return res.status(503).end();
   }
