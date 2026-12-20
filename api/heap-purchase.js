@@ -46,15 +46,19 @@ module.exports = async function handler(req, res) {
     if(!Number.isSafeInteger(count)||count>2147483647) return res.status(200).json({...diagnostic,paidSignalStored:false,reason:'invalid_order_metrics'});
     const orderHash=createHmac('sha256',process.env.HEAP_CHECKOUT_DEV_SECRET).update('purchase-order:ac5edf-a9.myshopify.com:'+id).digest('hex');
     const preorder=items.some(i=>Array.isArray(i.properties)&&i.properties.some(p=>p?.name==='Pre-order'&&['Yes','Pre-order'].includes(p.value)));
+    const {deliverPurchase}=await import('../lib/heap-purchase-delivery.mjs');
     const ledger=db.from('heap_purchase_dev_paid_signals');
     const {error:insertError}=await ledger.insert({order_hash:orderHash,checkout_hash:checkoutHash,order_value:order.total_price,currency:order.currency,item_count:count,is_preorder:preorder,discount_amount:order.total_discounts});
     if(insertError?.code==='23505'){
       const {data:existing,error:lookupError}=await ledger.select('order_hash').eq('order_hash',orderHash).eq('checkout_hash',checkoutHash).maybeSingle();
       if(lookupError) return res.status(503).end();
-      return res.status(existing?200:409).json({...diagnostic,paidSignalStored:!!existing,duplicate:!!existing});
+      if(!existing) return res.status(409).json({...diagnostic,paidSignalStored:false,duplicate:false});
+      const deliveryStatus=await deliverPurchase(db,checkoutHash);
+      return res.status(200).json({...diagnostic,paidSignalStored:true,duplicate:true,deliveryStatus});
     }
     if(insertError) return res.status(503).end();
-    return res.status(200).json({...diagnostic,paidSignalStored:true,duplicate:false});
+    const deliveryStatus=await deliverPurchase(db,checkoutHash);
+    return res.status(200).json({...diagnostic,paidSignalStored:true,duplicate:false,deliveryStatus});
   } catch (_) {
     return res.status(503).end();
   }
