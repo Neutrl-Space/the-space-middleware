@@ -70,7 +70,10 @@ test('API entrypoints stay within the Vercel Hobby function limit', async () => 
     return output;
   }
   const files = await entrypoints(new URL('../api/', import.meta.url));
-  assert.equal(files.length, 11);
+  // The signed purchase webhook needs its own raw-body entrypoint.
+  assert.equal(files.length, 12);
+  const purchase = await fs.readFile(new URL('../api/heap-purchase.js', import.meta.url), 'utf8');
+  assert.match(purchase, /bodyParser:\s*false/);
   assert.ok(files.length <= 12);
 });
 
