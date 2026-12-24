@@ -94,3 +94,23 @@ test('real handlers still validate requests and render previews through the shar
   await router({ method: 'GET', query: { __projectAction: 'email-preview', type: 'all' } }, preview);
   assert.match(preview.headers['Content-Type'], /text\/html/); assert.match(preview.body, /Midnight Garden/);
 });
+
+
+test('router accepts callable and wrapped default exports', async () => {
+  const handler = async (req, res) => res.status(200).json({ ok: true });
+  for (const loaded of [handler, { default: handler }, { default: { default: handler } }]) {
+    const router = createProjectRouter({ index: async () => loaded });
+    const res = response();
+    await router({ query: { __projectAction: 'index' } }, res);
+    assert.equal(res.code, 200);
+    assert.deepEqual(res.body, { ok: true });
+  }
+});
+
+test('router rejects non-callable exports with a controlled error', async () => {
+  const router = createProjectRouter({ index: async () => ({ default: {} }) });
+  const res = response();
+  await router({ query: { __projectAction: 'index' } }, res);
+  assert.equal(res.code, 500);
+  assert.deepEqual(res.body, { error: 'Project endpoint unavailable.' });
+});
